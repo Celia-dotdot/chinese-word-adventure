@@ -176,3 +176,76 @@ textarea {
     padding: 12px;
   }
 }
+
+
+/* V2 Pixel Adventure Scenes */
+
+.level {
+  padding: 0 0 20px;
+  overflow: hidden;
+}
+
+.level .emoji {
+  font-size: 0;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 20 / 11;
+  padding: 0;
+  margin-bottom: 18px;
+  background-size: cover;
+  background-position: center;
+  image-rendering: pixelated;
+  border-bottom: 5px solid #0005;
+  filter: none;
+}
+
+.level:nth-child(1) .emoji {
+  background-image: url("scene-1.png");
+}
+
+.level:nth-child(2) .emoji {
+  background-image: url("scene-2.png");
+}
+
+.level:nth-child(3) .emoji {
+  background-image: url("scene-3.png");
+}
+
+.level:nth-child(4) .emoji {
+  background-image: url("scene-4.png");
+}
+
+.level:nth-child(5) .emoji {
+  background-image: url("scene-5.png");
+}
+
+.level:last-child .emoji {
+  aspect-ratio: 3 / 1;
+}
+
+.level h2 {
+  margin: 14px 8px 8px;
+}
+
+.level p {
+  color: #f1e9d4;
+  margin: 10px;
+}
+
+.level:not(.locked):hover {
+  filter: brightness(1.08);
+}
+
+.level.locked .emoji {
+  filter: brightness(.65);
+}
+
+@media (max-width: 600px) {
+  .level .emoji {
+    aspect-ratio: 4 / 3;
+  }
+
+  .level:last-child .emoji {
+    aspect-ratio: 2 / 1;
+  }
+}
