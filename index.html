@@ -1,0 +1,309 @@
+
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>國語方塊冒險世界</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: #182b22;
+  color: #fff;
+  font-family: Arial, sans-serif;
+}
+header {
+  background: #101e17;
+  padding: 24px;
+  text-align: center;
+  border-bottom: 6px solid #65a34b;
+}
+h1 { color: #ffe38a; margin: 10px 0; }
+main { max-width: 950px; margin: auto; padding: 20px; }
+.map {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 18px;
+}
+.level {
+  padding: 25px 12px;
+  text-align: center;
+  background: #355c35;
+  border: 4px solid #81b65b;
+  box-shadow: 0 6px #102517;
+  border-radius: 6px;
+}
+.level:last-child { grid-column: 1 / -1; }
+.level.locked { opacity: .45; }
+.emoji { font-size: 54px; }
+button {
+  font-size: 18px;
+  padding: 14px 20px;
+  margin: 6px;
+  background: #77b94d;
+  color: #102517;
+  border: 0;
+  border-bottom: 5px solid #416b2a;
+  border-radius: 5px;
+  cursor: pointer;
+  font-weight: bold;
+}
+button:disabled { opacity: .5; cursor: default; }
+.panel {
+  background: #263e30;
+  border: 3px solid #658d56;
+  padding: 22px;
+  border-radius: 8px;
+  margin-bottom: 20px;
+}
+.answer {
+  display: block;
+  width: 100%;
+  margin: 12px 0;
+  background: #e9e4ce;
+  color: #253226;
+  text-align: left;
+}
+.correct { background: #8bd15e; }
+.wrong { background: #f19786; }
+.hidden { display: none; }
+textarea {
+  width: 100%;
+  min-height: 220px;
+  font-size: 15px;
+}
+#feedback { line-height: 1.8; }
+#status { color: #ffe38a; font-size: 20px; }
+@media(max-width: 500px) {
+  .map { gap: 10px; }
+  h1 { font-size: 25px; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>⛏️ 國語方塊冒險世界</h1>
+  <p>探索世界・收集鑽石・成為國語冒險王</p>
+  <div id="status"></div>
+</header>
+
+<main>
+<section id="home">
+  <div class="map" id="map"></div>
+  <p>
+    <button onclick="openReview()">📖 錯題複習</button>
+    <button onclick="openAdmin()">⚙️ 家長題庫管理</button>
+  </p>
+</section>
+
+<section id="game" class="panel hidden">
+  <button onclick="showHome()">返回地圖</button>
+  <h2 id="levelTitle"></h2>
+  <p id="progress"></p>
+  <h2 id="question"></h2>
+  <div id="answers"></div>
+  <p id="feedback" role="status"></p>
+  <button id="next" class="hidden" onclick="nextQuestion()">
+    下一題 →
+  </button>
+</section>
+
+<section id="admin" class="panel hidden">
+  <h2>家長題庫管理</h2>
+  <p>可以貼上新的 JSON 題庫，或匯入題庫檔案。</p>
+  <input type="file" accept=".json" id="file">
+  <textarea id="editor"></textarea>
+  <button onclick="saveBank()">儲存新題庫</button>
+  <button onclick="showHome()">返回地圖</button>
+  <p id="adminMessage"></p>
+</section>
+</main>
+
+<script>
+const levels = [
+  {name:"森林村莊", icon:"🌳", type:"詞語解釋"},
+  {name:"鑽石礦坑", icon:"💎", type:"注音挑戰"},
+  {name:"神祕洞穴", icon:"🪨", type:"字形辨識"},
+  {name:"皇家城堡", icon:"🏰", type:"成語造句"},
+  {name:"終極魔王", icon:"🐉", type:"綜合挑戰"}
+];
+
+const demo = [
+  {level:1, question:"哪個成語形容非常害怕、謹慎的樣子？",
+   options:["戰戰兢兢","興高采烈","悠然自得","得意洋洋"],
+   answer:0, explanation:"戰戰兢兢形容恐懼或非常謹慎的樣子。"},
+  {level:2, question:"「謹」的正確注音是？",
+   options:["ㄐㄧㄣˇ","ㄐㄧㄥˇ","ㄐㄧㄣˋ","ㄑㄧㄣˇ"],
+   answer:0, explanation:"謹的注音是ㄐㄧㄣˇ，例如謹慎。"},
+  {level:3, question:"哪一個詞語的字形正確？",
+   options:["再接再厲","再接再勵","在接再厲","再接在勵"],
+   answer:0, explanation:"正確寫法是再接再厲。"},
+  {level:4, question:"哪一句最適合使用「全神貫注」？",
+   options:["他專心閱讀，沒有注意到下課鐘聲。",
+   "他一邊聊天一邊寫字。",
+   "他上課時一直打瞌睡。",
+   "他忘記老師交代的事情。"],
+   answer:0, explanation:"全神貫注形容精神高度集中。"},
+  {level:5, question:"「持之以恆」強調的是什麼？",
+   options:["長久堅持","快速完成","臨時決定","互相競爭"],
+   answer:0, explanation:"持之以恆是指長久堅持，不輕易放棄。"}
+];
+
+function load(key, fallback) {
+  try {
+    return JSON.parse(localStorage.getItem(key)) ?? fallback;
+  } catch { return fallback; }
+}
+let bank = load("wordBank", demo);
+let completed = load("completed", []);
+let mistakes = load("mistakes", []);
+let active = 0, queue = [], pos = 0, score = 0;
+let answered = false;
+const el = id => document.getElementById(id);
+
+function persist() {
+  localStorage.setItem("wordBank", JSON.stringify(bank));
+  localStorage.setItem("completed", JSON.stringify(completed));
+  localStorage.setItem("mistakes", JSON.stringify(mistakes));
+}
+
+function showHome() {
+  el("home").classList.remove("hidden");
+  el("game").classList.add("hidden");
+  el("admin").classList.add("hidden");
+  el("status").textContent =
+    "⭐ " + completed.length + " / 5　💎 " + completed.length * 10;
+  el("map").replaceChildren();
+  levels.forEach((l,i) => {
+    const unlocked = i === 0 || completed.includes(i);
+    const card = document.createElement("div");
+    card.className = "level" + (unlocked ? "" : " locked");
+    card.innerHTML = `<div class="emoji">${l.icon}</div>
+      <h2>第 ${i+1} 關｜${l.name}</h2>
+      <p>${l.type}</p>`;
+    const b = document.createElement("button");
+    b.textContent = completed.includes(i+1) ?
+      "⭐ 再次挑戰" : unlocked ? "開始冒險" : "🔒 尚未解鎖";
+    b.disabled = !unlocked;
+    b.onclick = () => start(i+1);
+    card.appendChild(b);
+    el("map").appendChild(card);
+  });
+}
+
+function start(n) {
+  active = n;
+  queue = n === 0 ? [...mistakes] : bank.filter(q => q.level === n);
+  if (!queue.length) {
+    alert("目前沒有這個關卡的題目。");
+    return;
+  }
+  pos = 0; score = 0;
+  el("home").classList.add("hidden");
+  el("game").classList.remove("hidden");
+  el("levelTitle").textContent =
+    n === 0 ? "錯題複習" : levels[n-1].name;
+  renderQuestion();
+}
+
+function renderQuestion() {
+  answered = false;
+  const q = queue[pos];
+  el("progress").textContent = `第 ${pos+1} / ${queue.length} 題`;
+  el("question").textContent = q.question;
+  el("feedback").textContent = "";
+  el("next").classList.add("hidden");
+  el("answers").replaceChildren();
+
+  const order = q.options.map((_,i)=>i);
+  for(let i=order.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [order[i],order[j]]=[order[j],order[i]];
+  }
+
+  order.forEach(i => {
+    const b = document.createElement("button");
+    b.className = "answer";
+    b.textContent = q.options[i];
+    b.onclick = () => {
+      if(answered) return;
+      answered = true;
+      const correct = i === q.answer;
+      if(correct) {
+        score++;
+        mistakes = mistakes.filter(m=>m.question!==q.question);
+      } else if(!mistakes.some(m=>m.question===q.question)) {
+        mistakes.push(q);
+      }
+      b.classList.add(correct ? "correct" : "wrong");
+      el("feedback").textContent =
+        (correct ? "答對了！⭐ " : "正確答案：" + q.options[q.answer] + "。")
+        + q.explanation;
+      persist();
+      el("next").classList.remove("hidden");
+    };
+    el("answers").appendChild(b);
+  });
+}
+
+function nextQuestion() {
+  pos++;
+  if(pos < queue.length) {
+    renderQuestion();
+    return;
+  }
+  const passed = score / queue.length >= 0.8;
+  if(active > 0 && passed && !completed.includes(active)) {
+    completed.push(active);
+  }
+  persist();
+  alert(`挑戰完成！答對 ${score}/${queue.length} 題。`
+    + (passed ? " 恭喜過關！" : " 再練習一次吧！"));
+  showHome();
+}
+
+function openReview() { start(0); }
+
+function openAdmin() {
+  el("home").classList.add("hidden");
+  el("admin").classList.remove("hidden");
+  el("editor").value = JSON.stringify(bank,null,2);
+}
+
+el("file").onchange = async e => {
+  if(e.target.files[0]) {
+    el("editor").value = await e.target.files[0].text();
+  }
+};
+
+function saveBank() {
+  try {
+    const data = JSON.parse(el("editor").value);
+    if(!Array.isArray(data) || !data.length ||
+      !data.every(q => Number.isInteger(q.level) &&
+      q.level>=1 && q.level<=5 &&
+      typeof q.question==="string" &&
+      Array.isArray(q.options) && q.options.length>=2 &&
+      q.options.every(o=>typeof o==="string") &&
+      Number.isInteger(q.answer) && q.answer>=0 &&
+      q.answer<q.options.length &&
+      typeof q.explanation==="string")) {
+      throw new Error("題庫格式不正確");
+    }
+    if(!confirm("更換題庫將重設闖關及錯題紀錄，確定嗎？")) return;
+    bank = data;
+    completed = [];
+    mistakes = [];
+    persist();
+    el("adminMessage").textContent = "題庫更新成功！";
+  } catch(e) {
+    el("adminMessage").textContent = "匯入失敗：" + e.message;
+  }
+}
+
+showHome();
+</script>
+</body>
+</html>
